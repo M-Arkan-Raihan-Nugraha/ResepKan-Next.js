@@ -1,0 +1,112 @@
+"use client";
+
+import { useActionState, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { signInAction, signUpAction, magicLinkAction } from "@/app/actions/auth";
+import { emptyAuthState, type AuthState } from "@/lib/auth-state";
+
+export function AuthForm({ configured, next = "/profile" }: { configured: boolean; next?: string }) {
+  const router = useRouter();
+  const [mode, setMode] = useState<"masuk" | "daftar" | "tautan">("masuk");
+  const action =
+    mode === "masuk" ? signInAction : mode === "daftar" ? signUpAction : magicLinkAction;
+  const [state, formAction, pending] = useActionState<AuthState, FormData>(action, emptyAuthState);
+
+  useEffect(() => {
+    if (state.status === "success" && state.redirect !== false) {
+      router.replace(next);
+      router.refresh();
+    }
+  }, [state.status, state.redirect, next, router]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex rounded-full bg-cream-100 p-1">
+        {(["masuk", "daftar"] as const).map((item) => (
+          <button
+            key={item}
+            type="button"
+            onClick={() => setMode(item)}
+            className={`flex-1 rounded-full px-4 py-2 text-xs font-bold uppercase tracking-wide transition ${
+              mode === item ? "bg-white text-forest-900 shadow-sm" : "text-stone-500"
+            }`}
+            aria-pressed={mode === item}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+
+      <form action={formAction} className="space-y-3">
+        {mode === "daftar" && (
+          <div>
+            <label htmlFor="full_name" className="field-label">
+              Nama
+            </label>
+            <input id="full_name" name="full_name" className="input" placeholder="Nama panggilan" autoComplete="name" />
+          </div>
+        )}
+        <div>
+          <label htmlFor="email" className="field-label">
+            Email
+          </label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            required
+            className="input"
+            placeholder="kamu@email.com"
+            autoComplete="email"
+          />
+        </div>
+        {mode !== "tautan" && (
+          <div>
+            <label htmlFor="password" className="field-label">
+              Kata sandi
+            </label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              required
+              minLength={6}
+              className="input"
+              placeholder="Minimal 6 karakter"
+              autoComplete={mode === "masuk" ? "current-password" : "new-password"}
+            />
+          </div>
+        )}
+        <button type="submit" disabled={pending} className="btn-primary w-full">
+          {pending
+            ? "Memproses..."
+            : mode === "masuk"
+              ? "Masuk ke ResepKan"
+              : mode === "daftar"
+                ? "Buat akun"
+                : "Kirim tautan masuk"}
+        </button>
+      </form>
+
+      <button
+        type="button"
+        onClick={() => setMode(mode === "tautan" ? "masuk" : "tautan")}
+        className="w-full text-center text-[11px] font-semibold text-forest-700 underline underline-offset-2 hover:text-clay-600"
+      >
+        {mode === "tautan" ? "Kembali ke kata sandi" : "Masuk dengan tautan email"}
+      </button>
+
+      {state.message && (
+        <p
+          role="status"
+          className={`rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+            state.status === "error" ? "bg-clay-50 text-clay-700" : "bg-forest-50 text-forest-700"
+          }`}
+        >
+          {state.message}
+        </p>
+      )}
+
+    </div>
+  );
+}
