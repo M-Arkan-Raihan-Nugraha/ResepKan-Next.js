@@ -91,7 +91,13 @@ export function SiteShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="container-app w-full min-w-0 flex-1 pb-28 pt-5 sm:pt-6 lg:pb-16 lg:pt-10">{children}</main>
+        <main
+          className={`container-app w-full min-w-0 flex-1 pt-5 sm:pt-6 lg:pb-16 lg:pt-10 ${
+            isLanding ? "pb-10" : "pb-28"
+          }`}
+        >
+          {children}
+        </main>
 
         <footer className="container-app hidden border-t border-cream-200 pb-10 pt-6 text-xs text-stone-500 lg:block">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -101,7 +107,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
         </footer>
       </div>
 
-      <BottomNav />
+      {!isLanding && <BottomNav />}
     </div>
   );
 }
