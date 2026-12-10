@@ -222,75 +222,84 @@ export function CookingMode({ recipe }: { recipe: RecipeDetail }) {
         <p className="eyebrow">Langkah {stepIndex + 1}</p>
         <p className="mt-2 text-lg leading-relaxed text-forest-900">{current?.instruction}</p>
 
-        <div className="mt-5 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setStepIndex((index) => Math.max(0, index - 1))}
-            disabled={stepIndex === 0}
-            className="btn-ghost btn-sm"
-          >
-            <ArrowLeftIcon className="h-4 w-4" />
-            Sebelumnya
-          </button>
-          {stepIndex < steps.length - 1 ? (
+        <div className="mt-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
             <button
               type="button"
-              onClick={() => setStepIndex((index) => Math.min(steps.length - 1, index + 1))}
-              className="btn-primary btn-sm"
+              onClick={() => setStepIndex((index) => Math.max(0, index - 1))}
+              disabled={stepIndex === 0}
+              className="btn-ghost btn-sm flex-1 sm:flex-none"
             >
-              Berikutnya
-              <ArrowRightIcon className="h-4 w-4" />
+              <ArrowLeftIcon className="h-4 w-4" />
+              Sebelumnya
             </button>
-          ) : (
-            <button type="button" onClick={() => setFinished(true)} className="btn-primary btn-sm">
-              Selesai
-              <CheckIcon className="h-4 w-4" />
-            </button>
-          )}
-
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => startTimer(recommendedStepSeconds)}
-              className="btn-ghost btn-sm"
-            >
-              <ClockIcon className="h-3.5 w-3.5" />
-              {stepSeconds ? `Timer langkah (${formatTimerPreset(recommendedStepSeconds)})` : `Timer ~${formatTimerPreset(recommendedStepSeconds)}`}
-            </button>
-            {recipeMinutes > 0 && recommendedStepSeconds !== recipeMinutes * 60 && (
+            {stepIndex < steps.length - 1 ? (
               <button
                 type="button"
-                onClick={() => startTimer(recipeMinutes * 60)}
-                className="btn-ghost btn-sm"
+                onClick={() => setStepIndex((index) => Math.min(steps.length - 1, index + 1))}
+                className="btn-primary btn-sm flex-1 sm:flex-none"
               >
-                Total {formatMinutes(recipeMinutes)}
+                Berikutnya
+                <ArrowRightIcon className="h-4 w-4" />
+              </button>
+            ) : (
+              <button type="button" onClick={() => setFinished(true)} className="btn-primary btn-sm flex-1 sm:flex-none">
+                Selesai
+                <CheckIcon className="h-4 w-4" />
               </button>
             )}
-            {seconds > 0 && (
-              <>
-                <span className="chip tabular-nums">{timerLabel}</span>
+          </div>
+
+          <div className="flex flex-col gap-2.5 border-t border-cream-200 pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => startTimer(recommendedStepSeconds)}
+                className="btn-ghost btn-sm"
+              >
+                <ClockIcon className="h-3.5 w-3.5" />
+                {stepSeconds ? `Timer langkah (${formatTimerPreset(recommendedStepSeconds)})` : `Timer ~${formatTimerPreset(recommendedStepSeconds)}`}
+              </button>
+              {recipeMinutes > 0 && recommendedStepSeconds !== recipeMinutes * 60 && (
                 <button
                   type="button"
-                  onClick={() => setRunning((prev) => !prev)}
-                  className="text-[11px] font-semibold text-forest-700 underline underline-offset-2"
+                  onClick={() => startTimer(recipeMinutes * 60)}
+                  className="btn-ghost btn-sm"
                 >
-                  {running ? "Jeda" : "Lanjut"}
+                  Total {formatMinutes(recipeMinutes)}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRunning(false);
-                    setSeconds(0);
-                    setTimerDone(false);
-                  }}
-                  className="text-[11px] font-semibold text-stone-500 underline underline-offset-2"
-                >
-                  Reset
-                </button>
-              </>
-            )}
-            {timerDone && seconds === 0 && (
-              <span className="chip-clay">Waktu selesai!</span>
+              )}
+            </div>
+
+            {(seconds > 0 || timerDone) && (
+              <div className="flex flex-wrap items-center gap-2.5">
+                {seconds > 0 && (
+                  <>
+                    <span className="chip tabular-nums">{timerLabel}</span>
+                    <button
+                      type="button"
+                      onClick={() => setRunning((prev) => !prev)}
+                      className="rounded-full border border-forest-200 bg-forest-50 px-3 py-1.5 text-xs font-semibold text-forest-800 transition hover:bg-forest-100"
+                    >
+                      {running ? "Jeda" : "Lanjut"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRunning(false);
+                        setSeconds(0);
+                        setTimerDone(false);
+                      }}
+                      className="rounded-full border border-cream-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-600 transition hover:bg-cream-50"
+                    >
+                      Reset
+                    </button>
+                  </>
+                )}
+                {timerDone && seconds === 0 && (
+                  <span className="chip-clay">Waktu selesai!</span>
+                )}
+              </div>
             )}
           </div>
         </div>
