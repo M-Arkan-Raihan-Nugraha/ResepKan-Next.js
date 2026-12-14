@@ -119,12 +119,27 @@ export function GenerateClient({
 
   const groups = useMemo(() => {
     const term = query.trim().toLowerCase();
+    const categoryOrder = [
+      "Karbohidrat",
+      "Protein",
+      "Sayur",
+      "Bumbu & Rempah",
+      "Buah",
+      "Santan & Olahan",
+      "Bumbu Dasar",
+    ];
     return Array.from(new Set(ingredients.map((item) => item.category)))
+      .sort((a, b) => {
+        const ia = categoryOrder.indexOf(a);
+        const ib = categoryOrder.indexOf(b);
+        return (ia === -1 ? categoryOrder.length : ia) - (ib === -1 ? categoryOrder.length : ib);
+      })
       .map((category) => ({
         category,
         items: ingredients
           .filter((item) => item.category === category)
           .filter((item) => !term || item.name.toLowerCase().includes(term))
+          .sort((a, b) => a.name.localeCompare(b.name, "id"))
           .slice(0, 80),
       }))
       .filter((group) => group.items.length > 0);
