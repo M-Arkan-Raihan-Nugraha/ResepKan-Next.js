@@ -981,6 +981,7 @@ export const getCuratedIngredients = unstable_cache(
       .map((item) => bySlug.get(item.slug))
       .filter((item): item is IngredientOption => Boolean(item));
   },
-  ["curated-ingredients"],
+  // Jumlah bahan di kunci cache: daftar baru langsung tampil setelah deploy.
+  ["curated-ingredients", String(seedIngredients.length)],
   { revalidate: 300, tags: ["catalog"] },
 );
