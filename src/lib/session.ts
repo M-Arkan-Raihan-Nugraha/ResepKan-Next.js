@@ -40,7 +40,12 @@ export const getViewer = cache(async (): Promise<ViewerInfo> => {
   const cookieStore = await cookies();
   const hasAuthCookie = cookieStore
     .getAll()
-    .some((cookie) => cookie.name.startsWith("sb-") && cookie.name.includes("auth-token"));
+    .some(
+      (cookie) =>
+        cookie.name.startsWith("sb-") &&
+        cookie.name.includes("auth-token") &&
+        !cookie.name.endsWith("code-verifier"),
+    );
   const supabase = hasAuthCookie ? await getSupabaseServerClient() : null;
 
   if (supabase) {

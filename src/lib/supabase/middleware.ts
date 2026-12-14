@@ -12,9 +12,17 @@ export async function updateSupabaseSession(
 ): Promise<NextResponse> {
   const config = getSupabaseConfig();
   if (!config) return response;
+  // Jangan sentuh callback auth: getUser() di sini menghapus cookie
+  // code-verifier PKCE sebelum kode OAuth/magic-link ditukar sesi.
+  if (request.nextUrl.pathname.startsWith("/auth/")) return response;
   const hasAuthCookie = request.cookies
     .getAll()
-    .some((cookie) => cookie.name.startsWith("sb-") && cookie.name.includes("auth-token"));
+    .some(
+      (cookie) =>
+        cookie.name.startsWith("sb-") &&
+        cookie.name.includes("auth-token") &&
+        !cookie.name.endsWith("code-verifier"),
+    );
   if (!hasAuthCookie) return response;
 
   try {
