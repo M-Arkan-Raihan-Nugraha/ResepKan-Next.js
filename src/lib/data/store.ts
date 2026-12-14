@@ -158,7 +158,10 @@ async function runSeed(): Promise<void> {
           servings: recipe.servings,
           calories: recipe.calories,
           imageUrl: recipe.imageUrl,
-           equipment: recipe.equipment ?? ["wajan"],
+          imageKind: recipe.imageUrl ? "dish" : "placeholder",
+          imageLicense: recipe.imageUrl ? "Pexels License" : null,
+          imageCredit: recipe.imageUrl ? "Pexels" : null,
+          equipment: recipe.equipment ?? ["wajan"],
           // Dataset/seed recipes are publicly visible in the catalog.
           isPublic: true,
           isPublished: true,
@@ -927,5 +930,17 @@ export const listPublicRecipeSlugs = unstable_cache(
       .limit(Math.min(Math.max(limit, 1), 10000));
   },
   ["public-recipe-slugs"],
+  { revalidate: 3600, tags: ["catalog"] },
+);
+
+/** Nama seluruh bahan katalog (cache 1 jam) untuk validasi langkah AI. */
+export const getIngredientNames = unstable_cache(
+  async (): Promise<string[]> => {
+    if (!hasDatabase) return seedIngredients.map((item) => item.name);
+    await ensureSeeded();
+    const rows = await db.select({ name: ingredients.name }).from(ingredients);
+    return rows.map((row) => row.name);
+  },
+  ["ingredient-names"],
   { revalidate: 3600, tags: ["catalog"] },
 );

@@ -164,3 +164,50 @@ describe("validateRecipePayload — rate-limit module", () => {
     expect(blocked.remaining).toBe(0);
   });
 });
+
+describe("validateRecipePayload — kepatuhan bahan Fase 3", () => {
+  it("menerima alias bahan dan menormalisasi namanya", () => {
+    const recipe = {
+      ...VALID_RECIPE,
+      ingredients: [
+        { name: "Daging Ayam", amount: "250 gram", is_staple: false },
+        { name: "Tomat", amount: "2 buah", is_staple: false },
+        { name: "Garam", amount: "1 sdt", is_staple: true },
+      ],
+    };
+    const allowed = {
+      selected: new Set(["daging ayam", "tomat"]),
+      staples: new Set(["garam"]),
+    };
+    const result = validateRecipePayload(recipe, allowed);
+    expect(result.ok).toBe(true);
+  });
+
+  it("menolak resep yang memakai terlalu sedikit bahan pilihan", () => {
+    const recipe = {
+      ...VALID_RECIPE,
+      ingredients: [
+        { name: "Ayam", amount: "250 gram", is_staple: false },
+        { name: "Garam", amount: "1 sdt", is_staple: true },
+      ],
+    };
+    const result = validateRecipePayload(recipe, ALLOWED);
+    expect(result.ok).toBe(false);
+  });
+
+  it("menolak langkah yang menyebut bahan katalog di luar pilihan", () => {
+    const recipe = {
+      ...VALID_RECIPE,
+      steps: [
+        { step: 1, instruction: "Tumis bawang putih hingga harum dan matang." },
+        { step: 2, instruction: "Masukkan ayam dan tomat, masak hingga matang." },
+        { step: 3, instruction: "Bumbui dengan garam, aduk rata, lalu sajikan." },
+      ],
+    };
+    const result = validateRecipePayload(recipe, {
+      ...ALLOWED,
+      catalog: new Set(["ayam", "tomat", "bawang merah", "bawang putih", "garam"]),
+    });
+    expect(result.ok).toBe(false);
+  });
+});

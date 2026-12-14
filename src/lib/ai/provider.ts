@@ -2,7 +2,7 @@ import { SYSTEM_PROMPT } from "./prompt";
 import { RECIPE_JSON_SCHEMA } from "./schema";
 import type { GenerateInput, RecipeAI } from "./types";
 
-type ProviderResult = { raw: string; model: string };
+type ProviderResult = { raw: string; model: string; tokensIn?: number; tokensOut?: number };
 
 function timeoutMs(deadline?: number): number {
   const value = Number(process.env.AI_TIMEOUT_MS ?? 20000);
@@ -71,10 +71,16 @@ async function callGroq(prompt: string, deadline?: number): Promise<ProviderResu
   const json = (await response.json()) as {
     model?: string;
     choices?: Array<{ message?: { content?: string } }>;
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
   const raw = json.choices?.[0]?.message?.content;
   if (!raw) throw new Error("Groq tidak mengembalikan konten.");
-  return { raw, model: json.model ?? model };
+  return {
+    raw,
+    model: json.model ?? model,
+    tokensIn: json.usage?.prompt_tokens,
+    tokensOut: json.usage?.completion_tokens,
+  };
 }
 
 async function callGemini(prompt: string, deadline?: number): Promise<ProviderResult> {
@@ -106,10 +112,16 @@ async function callGemini(prompt: string, deadline?: number): Promise<ProviderRe
   }
   const json = (await response.json()) as {
     candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
   };
   const raw = json.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!raw) throw new Error("Gemini tidak mengembalikan konten.");
-  return { raw, model };
+  return {
+    raw,
+    model,
+    tokensIn: json.usageMetadata?.promptTokenCount,
+    tokensOut: json.usageMetadata?.candidatesTokenCount,
+  };
 }
 
 /**

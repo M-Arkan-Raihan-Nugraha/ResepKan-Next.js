@@ -128,3 +128,61 @@ export async function signOutAction(): Promise<void> {
   }
   revalidatePath("/", "layout");
 }
+
+export async function forgotPasswordAction(
+  _prev: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  const supabase = await getSupabaseServerClient();
+  if (!supabase) return { status: "error", message: NOT_CONFIGURED };
+
+  const email = field(formData, "email");
+  if (!email) return { status: "error", message: "Masukkan email dulu." };
+
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: authCallbackUrl("/reset-password"),
+  });
+  if (error) return { status: "error", message: translateError(error.message) };
+
+  return {
+    status: "success",
+    message: "Jika email terdaftar, tautan atur ulang kata sandi sudah dikirim. Cek kotak masukmu.",
+    redirect: false,
+  };
+}
+
+export async function updatePasswordAction(
+  _prev: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  const supabase = await getSupabaseServerClient();
+  if (!supabase) return { status: "error", message: NOT_CONFIGURED };
+
+  const password = field(formData, "password");
+  const confirmation = field(formData, "password_confirmation");
+  if (password.length < 6) {
+    return { status: "error", message: "Kata sandi minimal 6 karakter." };
+  }
+  if (password !== confirmation) {
+    return { status: "error", message: "Konfirmasi kata sandi tidak sama." };
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return {
+      status: "error",
+      message: "Sesi atur ulang tidak ditemukan atau sudah kedaluwarsa. Minta tautan baru dari halaman masuk.",
+    };
+  }
+
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return { status: "error", message: translateError(error.message) };
+
+  return {
+    status: "success",
+    message: "Kata sandi berhasil diubah. Kamu sudah masuk.",
+    redirect: true,
+  };
+}

@@ -15,6 +15,9 @@ export type GenerationTokenPayload = {
   recipe: RecipeAI;
   model: string;
   jti: string;
+  tokensIn?: number;
+  tokensOut?: number;
+  promptHash?: string;
 };
 
 type SignedPayload = GenerationTokenPayload & {
@@ -41,12 +44,14 @@ export function signGenerationToken(
   recipe: RecipeAI,
   model: string,
   userId: string,
+  audit: { tokensIn?: number; tokensOut?: number; promptHash?: string } = {},
 ): string | null {
   const secret = signingSecret();
   if (!secret) return null;
   const payload: SignedPayload = {
     recipe,
     model,
+    ...audit,
     jti: randomUUID(),
     userId,
     exp: Date.now() + TOKEN_TTL_MS,
@@ -78,5 +83,12 @@ export function verifyGenerationToken(
   if (payload.userId !== userId) return null;
   if (typeof payload.exp !== "number" || payload.exp < Date.now()) return null;
   if (!payload.recipe || typeof payload.jti !== "string") return null;
-  return { recipe: payload.recipe, model: payload.model, jti: payload.jti };
+  return {
+    recipe: payload.recipe,
+    model: payload.model,
+    jti: payload.jti,
+    tokensIn: payload.tokensIn,
+    tokensOut: payload.tokensOut,
+    promptHash: payload.promptHash,
+  };
 }

@@ -1,4 +1,5 @@
 import type { RecipeAI } from "./types";
+import { canonicalIngredient, normalizeIngredient } from "../matching";
 
 export const RECIPE_CATEGORIES = [
   "Makanan Utama",
@@ -68,15 +69,13 @@ export const RECIPE_JSON_SCHEMA = {
 type AllowedIngredients = {
   selected: Set<string>;
   staples: Set<string>;
+  /** Seluruh nama bahan katalog; dipakai memeriksa teks langkah. */
+  catalog?: Set<string>;
 };
 
 type ValidationResult =
   | { ok: true; data: RecipeAI }
   | { ok: false; error: string };
-
-function normalizeName(value: string): string {
-  return value.trim().toLowerCase().replace(/\s+/g, " ");
-}
 
 function fail(error: string): ValidationResult {
   return { ok: false, error };
@@ -116,7 +115,18 @@ export function validateRecipePayload(value: unknown, allowed: AllowedIngredient
   }
   if (!isString(v.cooking_tip, 10, 240)) return fail("Tips memasak tidak valid.");
 
+  // Nama bahan dibandingkan secara kanonis agar alias yang wajar
+  // ("telur", "ayam", "kecap") tidak menggagalkan resep yang benar.
+  const selectedCanonical = new Set(
+    Array.from(allowed.selected, (name) => canonicalIngredient(name)),
+  );
+  const staplesCanonical = new Set(
+    Array.from(allowed.staples, (name) => canonicalIngredient(name)),
+  );
+
   const seen = new Set<string>();
+  const usedSelected = new Set<string>();
+  const normalizedIngredients: RecipeAI["ingredients"] = [];
   for (const item of v.ingredients) {
     if (!item || typeof item !== "object" || Array.isArray(item)) return fail("Format bahan tidak valid.");
     const line = item as Record<string, unknown>;
@@ -124,16 +134,37 @@ export function validateRecipePayload(value: unknown, allowed: AllowedIngredient
     if (!isString(line.amount, 1, 40)) return fail("Takaran bahan tidak valid.");
     if (typeof line.is_staple !== "boolean") return fail("Flag bumbu dasar tidak valid.");
 
-    const name = normalizeName(line.name);
+    const name = canonicalIngredient(line.name);
     if (seen.has(name)) return fail(`Bahan duplikat: ${line.name}`);
     seen.add(name);
 
     if (line.is_staple) {
-      if (!allowed.staples.has(name) && !allowed.selected.has(name)) {
+      if (!staplesCanonical.has(name) && !selectedCanonical.has(name)) {
         return fail(`Bumbu dasar tidak tersedia: ${line.name}`);
       }
-    } else if (!allowed.selected.has(name) && !allowed.staples.has(name)) {
+    } else if (!selectedCanonical.has(name) && !staplesCanonical.has(name)) {
       return fail(`Bahan tidak dipilih user: ${line.name}`);
+    }
+    if (selectedCanonical.has(name)) usedSelected.add(name);
+    normalizedIngredients.push({
+      name,
+      amount: (line.amount as string).trim(),
+      is_staple: line.is_staple,
+    });
+  }
+
+  // Resep harus benar-benar berbasis bahan pilihan: minimal separuhnya
+  // terpakai (bila user memilih lebih dari satu bahan non-staple).
+  const selectedNonStaple = Array.from(selectedCanonical).filter(
+    (name) => !staplesCanonical.has(name),
+  );
+  if (selectedNonStaple.length > 1) {
+    const required = Math.ceil(selectedNonStaple.length / 2);
+    const used = selectedNonStaple.filter((name) => usedSelected.has(name)).length;
+    if (used < required) {
+      return fail(
+        `Resep hanya memakai ${used} dari ${selectedNonStaple.length} bahan pilihan; pakai minimal ${required} bahan pilihan.`,
+      );
     }
   }
 
@@ -148,5 +179,36 @@ export function validateRecipePayload(value: unknown, allowed: AllowedIngredient
   const serialized = JSON.stringify(v);
   if (/https?:\/\/|www\.|<[^>]+>/i.test(serialized)) return fail("Output AI mengandung URL/HTML.");
 
-  return { ok: true, data: v as RecipeAI };
+  // Teks langkah & tips tidak boleh menyebut bahan katalog yang tidak
+  // ada di daftar bahan resep / pilihan user / bumbu dasar.
+  if (allowed.catalog && allowed.catalog.size > 0) {
+    const stepText = normalizeIngredient(
+      [
+        ...(v.steps as Array<Record<string, unknown>>).map((step) => String(step.instruction)),
+        String(v.cooking_tip),
+      ].join(" "),
+    );
+    const paddedText = ` ${stepText} `;
+    for (const catalogName of allowed.catalog) {
+      const canonical = canonicalIngredient(catalogName);
+      if (canonical.length < 4) continue;
+      if (seen.has(canonical) || selectedCanonical.has(canonical) || staplesCanonical.has(canonical)) {
+        continue;
+      }
+      // Lewati nama yang merupakan bagian dari bahan yang diizinkan
+      // (mis. "bawang" di dalam "bawang merah" yang dipilih).
+      const partOfAllowed = Array.from(seen).some(
+        (name) => name.includes(canonical) || canonical.includes(name),
+      );
+      if (partOfAllowed) continue;
+      if (paddedText.includes(` ${canonical} `)) {
+        return fail(`Langkah menyebut bahan yang tidak dipilih: ${catalogName}`);
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    data: { ...(v as RecipeAI), ingredients: normalizedIngredients },
+  };
 }

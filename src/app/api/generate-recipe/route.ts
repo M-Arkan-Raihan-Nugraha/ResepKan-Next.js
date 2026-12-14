@@ -20,6 +20,7 @@ import {
 import { getViewer } from "@/lib/session";
 import { rateLimit } from "@/lib/rate-limit";
 import { signGenerationToken } from "@/lib/generation-token";
+import { getIngredientNames } from "@/lib/data/store";
 import { logError } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -130,6 +131,12 @@ export async function POST(request: Request): Promise<Response> {
 
   const selectedNames = new Set(selectedRows.map((row) => row.name.toLowerCase()));
   const stapleNames = new Set(stapleRows.map((row) => row.name.toLowerCase()));
+  const catalogNames = new Set(
+    (await getIngredientNames()).map((name) => name.toLowerCase()),
+  );
+  const promptHash = createHash("sha256")
+    .update(JSON.stringify({ ids: uniqueIds.slice().sort(), includeStaples, preferences }))
+    .digest("hex");
 
   const viewer = await getViewer();
   const ipHash = hashIp(request);
@@ -201,12 +208,17 @@ export async function POST(request: Request): Promise<Response> {
   try {
     let retryHint: string | undefined;
     let finalModel = "";
+    let tokensIn = 0;
+    let tokensOut = 0;
     let validData: ReturnType<typeof validateRecipePayload> | null = null;
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const prompt = buildRecipePrompt(input, retryHint);
-      const { raw, model } = await generateRecipeJSON(prompt, input, deadline);
+      const generated = await generateRecipeJSON(prompt, input, deadline);
+      const { raw, model } = generated;
       finalModel = model;
+      tokensIn += generated.tokensIn ?? 0;
+      tokensOut += generated.tokensOut ?? 0;
 
       let parsed: unknown;
       try {
@@ -219,7 +231,7 @@ export async function POST(request: Request): Promise<Response> {
         throw new Error("Output AI bukan JSON valid.");
       }
 
-      const validation = validateRecipePayload(parsed, { selected: selectedNames, staples: stapleNames });
+      const validation = validateRecipePayload(parsed, { selected: selectedNames, staples: stapleNames, catalog: catalogNames });
       if (validation.ok) {
         validData = validation;
         break;
@@ -240,7 +252,13 @@ export async function POST(request: Request): Promise<Response> {
       const generationId = await recordGuestGeneration({
         deviceId: viewer.id,
         ipHash,
-        payload: validation.data,
+        payload: {
+          recipe: validation.data,
+          model,
+          tokensIn: tokensIn || undefined,
+          tokensOut: tokensOut || undefined,
+          promptHash,
+        },
       });
       if (!generationId) {
         return apiError("LOGIN_REQUIRED", 401, "Kamu sudah pernah generate. Masuk untuk lanjut.", {
@@ -259,7 +277,11 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({
       recipe: validation.data,
       generationId: null,
-      generationToken: signGenerationToken(validation.data, model, viewer.id),
+      generationToken: signGenerationToken(validation.data, model, viewer.id, {
+        tokensIn: tokensIn || undefined,
+        tokensOut: tokensOut || undefined,
+        promptHash,
+      }),
       remaining,
       loginRequiredForNext: false,
       model,

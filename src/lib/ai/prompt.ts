@@ -56,7 +56,8 @@ export function buildRecipePrompt(input: GenerateInput, retryHint?: string): str
     "1. Ikuti preferensi jenis hidangan, porsi, alat, dan daerah bila diisi. Jangan memakai alat yang tidak tersedia.",
     "2. Field ingredients[].name HARUS persis sama hurufnya dengan salah satu nama di daftar di atas (tanpa kurung atau kata tambahan).",
     "3. DILARANG menyebut atau menambahkan bahan lain di ingredients, steps, maupun cooking_tip yang tidak ada di daftar (termasuk bawang merah, bawang putih, kecap, cabai, dll. bila tidak tercantum).",
-    "4. Kembalikan HANYA JSON sesuai skema.",
+    "4. Pakai minimal separuh bahan pilihan user sebagai bahan utama resep.",
+    "5. Kembalikan HANYA JSON sesuai skema.",
   ];
 
   if (retryHint) {

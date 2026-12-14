@@ -124,7 +124,7 @@ export type SeedRecipe = {
   cookMinutes: number;
   servings: number;
   calories: number;
-  imageUrl: string;
+  imageUrl: string | null;
   equipment?: string[];
   ingredients: SeedRecipeIngredient[];
   steps: string[];
@@ -577,7 +577,9 @@ const compactToRecipe = (item: CompactRecipe): Omit<SeedRecipe, "id"> => {
     cookMinutes,
     servings,
     calories,
-    imageUrl: FOOD_IMAGES.spread,
+    // Tanpa foto yang sesuai, lebih jujur tampil placeholder daripada
+    // foto hidangan lain yang sama untuk 26 resep.
+    imageUrl: null,
     equipment: ["wajan"],
     ingredients: ingredientSlugs.map((ingredient) => ({ ingredient, amount: "secukupnya", unit: "" })),
     steps,

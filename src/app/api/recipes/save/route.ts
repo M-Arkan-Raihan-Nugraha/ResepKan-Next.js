@@ -131,6 +131,12 @@ export async function POST(request: Request): Promise<Response> {
     const created = await db.transaction(async (tx) => {
       let generation: GuestGenerationRow | null = null;
       let payload: unknown = tokenPayload?.recipe;
+      let audit: { model?: string; tokensIn?: number; tokensOut?: number; promptHash?: string } = {
+        model: tokenPayload?.model,
+        tokensIn: tokenPayload?.tokensIn,
+        tokensOut: tokenPayload?.tokensOut,
+        promptHash: tokenPayload?.promptHash,
+      };
 
       if (generationId) {
         // Kunci row supaya dua request paralel tidak bisa mengklaim generation yang sama.
@@ -155,7 +161,20 @@ export async function POST(request: Request): Promise<Response> {
         }
 
         generation = row;
-        payload = row.payload;
+        // Payload lama berbentuk resep langsung; payload baru membungkus
+        // resep + data audit (model/token/prompt hash).
+        const stored = row.payload as { recipe?: unknown } & typeof audit;
+        if (stored && typeof stored === "object" && "recipe" in stored) {
+          payload = stored.recipe;
+          audit = {
+            model: stored.model,
+            tokensIn: stored.tokensIn,
+            tokensOut: stored.tokensOut,
+            promptHash: stored.promptHash,
+          };
+        } else {
+          payload = row.payload;
+        }
       }
 
       const validation = validateRecipePayload(payload, allowed);
@@ -204,7 +223,10 @@ export async function POST(request: Request): Promise<Response> {
           isPublished: false,
           userId: viewer.id,
           aiPayload: data,
-          model: tokenPayload?.model ?? null,
+          model: audit.model ?? null,
+          tokensIn: audit.tokensIn ?? null,
+          tokensOut: audit.tokensOut ?? null,
+          promptHash: audit.promptHash ?? null,
         })
         .returning({ id: recipes.id, slug: recipes.slug });
 
