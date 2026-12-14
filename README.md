@@ -4,6 +4,8 @@ PWA resep masakan Indonesia yang **mobile-first** dan nyaman di desktop. ResepKa
 
 Menggunakan **Next.js (App Router) + TypeScript + Tailwind CSS + PostgreSQL (Drizzle ORM) + Supabase (Auth & Postgres)**, siap deploy ke **Vercel**.
 
+**Demo langsung:** [resepkan.arkandev.my.id](https://resepkan.arkandev.my.id)
+
 ---
 
 ## Fitur utama
@@ -15,8 +17,8 @@ Menggunakan **Next.js (App Router) + TypeScript + Tailwind CSS + PostgreSQL (Dri
 | Pencarian & filter | Berdasarkan kata kunci, kategori, daerah, tingkat kesulitan, waktu maksimal, peralatan, dan tingkat pedas. |
 | Koleksi & Cooking Mode | Resep AI yang disimpan bisa dibuka di Cooking Mode: checklist bahan dengan skala porsi dinamis, langkah berurutan, timer per langkah/resep, dan wake lock. |
 | Kuota | Tamu 1x generate per perangkat; user login 3x/hari; akun uji coba dapat diatur tanpa batas via `UNLIMITED_QUOTA_EMAILS`. |
-| Auth | Supabase Auth: email/password dan magic link. |
-| PWA | `manifest.webmanifest`, service worker (`public/sw.js`), halaman offline, ikon PWA di `public/icons/`, dan tombol pasang aplikasi. |
+| Auth | Supabase Auth: email/password, magic link, Google OAuth, dan lupa kata sandi. |
+| PWA | `manifest.webmanifest`, service worker (`public/sw.js`) dengan cache halaman resep/koleksi yang pernah dibuka untuk mode offline, halaman offline, ikon PWA di `public/icons/`, dan tombol pasang aplikasi. |
 | API | `/api/recipes`, `/api/recipes/[slug]`, `/api/ingredients`, `/api/generate-recipe`, `/api/recipes/save`, `/api/recipes/mine`, `/api/favorites`, `/api/health`. |
 | Seed | Auto-seed idempotent saat aplikasi pertama kali membaca data + skrip SQL untuk Supabase. |
 
@@ -47,6 +49,7 @@ Menggunakan **Next.js (App Router) + TypeScript + Tailwind CSS + PostgreSQL (Dri
 │   │   ├── generate/page.tsx          # generator resep AI
 │   │   ├── home/page.tsx              # beranda aplikasi
 │   │   ├── login/page.tsx             # halaman masuk / daftar
+│   │   ├── reset-password/page.tsx    # atur ulang kata sandi
 │   │   ├── offline/page.tsx           # halaman fallback offline
 │   │   ├── profile/page.tsx           # profil & ringkasan dapur
 │   │   ├── recipes/[slug]/page.tsx    # detail resep + JSON-LD schema.org/Recipe
@@ -138,6 +141,9 @@ Bila tabel `recipes` masih kosong, `ensureSeeded()` mengisi data contoh dari `sr
 | `AI_FALLBACK_MODEL` | server | Model Gemini fallback (default `gemini-flash-lite-latest`) |
 | `AI_TIMEOUT_MS` | server | Timeout request AI dalam ms (default `20000`) |
 | `AI_MAX_OUTPUT_TOKENS` | server | Batas token output AI (default `4096`) |
+| `AI_GLOBAL_DAILY_CAP` | server | Batas total generate AI per hari semua pengguna (default `90`, `0` = nonaktif) |
+| `GENERATION_SIGNING_SECRET` | server only | Rahasia penanda tangan token hasil generate (opsional; fallback ke service role key) |
+| `ERROR_WEBHOOK_URL` | server | Webhook notifikasi error server, mis. Discord/Slack (opsional) |
 
 ---
 
