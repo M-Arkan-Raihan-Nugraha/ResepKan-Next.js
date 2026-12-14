@@ -125,7 +125,24 @@ export function ensureSeeded(): Promise<void> {
 
 async function runSeed(): Promise<void> {
   const [existing] = await db.select({ value: count() }).from(recipes);
-  if (Number(existing?.value ?? 0) > 0) return;
+  if (Number(existing?.value ?? 0) > 0) {
+    // Katalog sudah ada: cukup pastikan bahan terkurasi untuk generate
+    // lengkap (idempotent, slug yang sudah ada tidak diubah).
+    await db
+      .insert(ingredients)
+      .values(
+        seedIngredients.map((item) => ({
+          id: item.id,
+          slug: item.slug,
+          name: item.name,
+          category: item.category,
+          unit: item.unit,
+          isStaple: item.isStaple,
+        })),
+      )
+      .onConflictDoNothing();
+    return;
+  }
 
   await db.transaction(async (tx) => {
     await tx
@@ -943,4 +960,27 @@ export const getIngredientNames = unstable_cache(
   },
   ["ingredient-names"],
   { revalidate: 3600, tags: ["catalog"] },
+);
+
+/**
+ * Bahan terkurasi untuk halaman generate: daftar sehari-hari yang
+ * dipelihara di seed-data, diambil dari database berdasarkan slug
+ * (agar ID-nya valid untuk generate) dengan urutan kurasi.
+ */
+export const getCuratedIngredients = unstable_cache(
+  async (): Promise<IngredientOption[]> => {
+    if (!hasDatabase) return seedIngredients;
+    await ensureSeeded();
+    const slugs = seedIngredients.map((item) => item.slug);
+    const rows = await db
+      .select()
+      .from(ingredients)
+      .where(inArray(ingredients.slug, slugs));
+    const bySlug = new Map(rows.map((row) => [row.slug, toIngredientOption(row)]));
+    return seedIngredients
+      .map((item) => bySlug.get(item.slug))
+      .filter((item): item is IngredientOption => Boolean(item));
+  },
+  ["curated-ingredients"],
+  { revalidate: 300, tags: ["catalog"] },
 );

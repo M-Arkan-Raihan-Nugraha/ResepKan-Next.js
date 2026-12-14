@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { GenerateClient } from "@/components/generate-client";
-import { getPopularIngredients } from "@/lib/data/store";
+import { getCuratedIngredients } from "@/lib/data/store";
 import { isUnlimitedQuotaUser } from "@/lib/quota";
 import { getViewer } from "@/lib/session";
 
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function GeneratePage() {
-  const [ingredients, viewer] = await Promise.all([getPopularIngredients(500), getViewer()]);
+  const [ingredients, viewer] = await Promise.all([getCuratedIngredients(), getViewer()]);
 
   return (
     <div className="space-y-5">
