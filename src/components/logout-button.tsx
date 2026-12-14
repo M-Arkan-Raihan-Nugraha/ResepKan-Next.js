@@ -21,7 +21,7 @@ export function LogoutButton() {
         await Promise.all(keys.map((key) => caches.delete(key)));
       }
       await signOutAction();
-      router.replace("/");
+      router.replace("/profile");
       router.refresh();
     } finally {
       setPending(false);

@@ -111,16 +111,6 @@ export async function magicLinkAction(_prev: AuthState, formData: FormData): Pro
   };
 }
 
-/** Dipanggil dari /auth/callback setelah sesi Supabase selesai dibuat. */
-export async function migrateFavoritesAction(): Promise<void> {
-  const supabase = await getSupabaseServerClient();
-  if (!supabase) return;
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) return;
-  await migrateDeviceFavorites(data.user.id);
-  revalidatePath("/", "layout");
-}
-
 export async function signOutAction(): Promise<void> {
   const supabase = await getSupabaseServerClient();
   if (supabase) {

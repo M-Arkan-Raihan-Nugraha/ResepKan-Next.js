@@ -3,7 +3,6 @@
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { signInAction, signUpAction, magicLinkAction, forgotPasswordAction } from "@/app/actions/auth";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { emptyAuthState, type AuthState } from "@/lib/auth-state";
 
 function GoogleIcon() {
@@ -32,8 +31,6 @@ function GoogleIcon() {
 export function AuthForm({ configured, next = "/profile" }: { configured: boolean; next?: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<"masuk" | "daftar" | "tautan" | "lupa">("masuk");
-  const [googlePending, setGooglePending] = useState(false);
-  const [googleError, setGoogleError] = useState<string | null>(null);
   const action =
     mode === "masuk"
       ? signInAction
@@ -43,25 +40,6 @@ export function AuthForm({ configured, next = "/profile" }: { configured: boolea
           ? forgotPasswordAction
           : magicLinkAction;
 
-  async function signInWithGoogle() {
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
-      setGoogleError("Fitur masuk belum tersedia.");
-      return;
-    }
-    setGooglePending(true);
-    setGoogleError(null);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
-      },
-    });
-    if (error) {
-      setGooglePending(false);
-      setGoogleError("Masuk dengan Google belum tersedia. Coba cara lain.");
-    }
-  }
   const [state, formAction, pending] = useActionState<AuthState, FormData>(action, emptyAuthState);
 
   useEffect(() => {
@@ -143,20 +121,10 @@ export function AuthForm({ configured, next = "/profile" }: { configured: boolea
       </form>
 
       {configured && (
-        <button
-          type="button"
-          onClick={signInWithGoogle}
-          disabled={googlePending}
-          className="btn-ghost w-full gap-2"
-        >
+        <a href={`/auth/google?next=${encodeURIComponent(next)}`} className="btn-ghost w-full">
           <GoogleIcon />
-          {googlePending ? "Menghubungkan ke Google..." : "Masuk dengan Google"}
-        </button>
-      )}
-      {googleError && (
-        <p role="status" className="rounded-2xl bg-clay-50 px-3.5 py-2.5 text-xs leading-relaxed text-clay-700">
-          {googleError}
-        </p>
+          Masuk dengan Google
+        </a>
       )}
 
       <button
