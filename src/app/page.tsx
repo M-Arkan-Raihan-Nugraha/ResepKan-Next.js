@@ -239,7 +239,7 @@ export default async function LandingPage() {
               className="h-[280px] w-full object-cover sm:h-[360px] lg:h-[420px]"
               width={1200}
               height={800}
-              loading="eager"
+              priority
             />
             <div className="absolute inset-0 bg-gradient-to-t from-forest-900/70 via-forest-900/5 to-transparent" />
             <Link

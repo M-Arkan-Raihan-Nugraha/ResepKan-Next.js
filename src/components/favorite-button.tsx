@@ -73,7 +73,7 @@ export function FavoriteButton({
       aria-label={favorite ? "Hapus dari favorit" : "Simpan ke favorit"}
       aria-pressed={favorite}
       title={favorite ? "Hapus dari favorit" : "Simpan ke favorit"}
-      className={`grid h-9 w-9 place-items-center rounded-full border backdrop-blur transition active:scale-95 ${
+      className={`grid h-11 w-11 place-items-center rounded-full border backdrop-blur transition active:scale-95 ${
         favorite
           ? "border-clay-500 bg-clay-500 text-white"
           : "border-white/70 bg-white/90 text-forest-700 hover:text-clay-500"

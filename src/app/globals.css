@@ -169,3 +169,8 @@
     scroll-behavior: auto;
   }
 }
+
+/* Sembunyikan teks alt bila foto gagal dimuat; latar placeholder tetap rapi. */
+img {
+  color: transparent;
+}

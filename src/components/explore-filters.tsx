@@ -59,7 +59,7 @@ export function ExploreFilters({ initial }: { initial: FilterState }) {
           <input
             value={state.q}
             onChange={(event) => setState({ ...state, q: event.target.value })}
-            placeholder="Cari nama resep, daerah, atau bahan..."
+            placeholder="Cari resep, daerah, bahan..."
             className="input pl-10 pr-10"
             aria-label="Cari resep"
           />
