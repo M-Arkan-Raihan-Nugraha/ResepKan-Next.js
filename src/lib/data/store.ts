@@ -1,4 +1,4 @@
-import { db, disableDatabase, hasDatabase } from "@/db";
+import { db, hasDatabase } from "@/db";
 import {
   favorites,
   ingredients,
@@ -100,11 +100,23 @@ let seedPromise: Promise<void> | null = null;
 export function ensureSeeded(): Promise<void> {
   if (!hasDatabase) return Promise.resolve();
   if (!seedPromise) {
-    seedPromise = runSeed().catch((error) => {
-      seedPromise = null;
-      disableDatabase();
-      console.warn("Database belum siap; ResepKan memakai data demo sementara.", error instanceof Error ? error.message : error);
-    });
+    seedPromise = (async () => {
+      try {
+        await runSeed();
+      } catch (firstError) {
+        // Satu kali retry untuk cold start pooler; setelah itu error
+        // diteruskan apa adanya. Database yang dikonfigurasi tetapi gagal
+        // TIDAK boleh diam-diam diganti data demo 38 resep.
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        try {
+          await runSeed();
+        } catch {
+          seedPromise = null;
+          console.error("[store] Database tidak bisa diakses:", firstError);
+          throw firstError;
+        }
+      }
+    })();
   }
   return seedPromise;
 }

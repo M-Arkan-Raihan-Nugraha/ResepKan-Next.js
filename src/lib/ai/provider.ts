@@ -4,9 +4,13 @@ import type { GenerateInput, RecipeAI } from "./types";
 
 type ProviderResult = { raw: string; model: string };
 
-function timeoutMs(): number {
+function timeoutMs(deadline?: number): number {
   const value = Number(process.env.AI_TIMEOUT_MS ?? 20000);
-  return Number.isFinite(value) && value > 0 ? value : 20000;
+  const configured = Number.isFinite(value) && value > 0 ? value : 20000;
+  if (!deadline) return configured;
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw new Error("Anggaran waktu generate habis.");
+  return Math.min(configured, remaining);
 }
 
 function mockRecipe(input: GenerateInput): RecipeAI {
@@ -37,7 +41,7 @@ function mockRecipe(input: GenerateInput): RecipeAI {
   };
 }
 
-async function callGroq(prompt: string): Promise<ProviderResult> {
+async function callGroq(prompt: string, deadline?: number): Promise<ProviderResult> {
   const key = process.env.GROQ_API_KEY;
   if (!key) throw new Error("GROQ_API_KEY belum diatur");
   const model = process.env.AI_MODEL ?? "openai/gpt-oss-20b";
@@ -58,7 +62,7 @@ async function callGroq(prompt: string): Promise<ProviderResult> {
       temperature: 0.5,
       max_tokens: Number(process.env.AI_MAX_OUTPUT_TOKENS ?? 4096),
     }),
-    signal: AbortSignal.timeout(timeoutMs()),
+    signal: AbortSignal.timeout(timeoutMs(deadline)),
   });
 
   if (!response.ok) {
@@ -73,16 +77,16 @@ async function callGroq(prompt: string): Promise<ProviderResult> {
   return { raw, model: json.model ?? model };
 }
 
-async function callGemini(prompt: string): Promise<ProviderResult> {
+async function callGemini(prompt: string, deadline?: number): Promise<ProviderResult> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY belum diatur");
   const model = process.env.AI_FALLBACK_MODEL ?? "gemini-flash-lite-latest";
 
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
         contents: [{ role: "user", parts: [{ text: prompt }] }],
@@ -93,7 +97,7 @@ async function callGemini(prompt: string): Promise<ProviderResult> {
           temperature: 0.5,
         },
       }),
-      signal: AbortSignal.timeout(timeoutMs()),
+      signal: AbortSignal.timeout(timeoutMs(deadline)),
     },
   );
 
@@ -114,28 +118,36 @@ async function callGemini(prompt: string): Promise<ProviderResult> {
  * Jika provider yang dikonfigurasi gagal, error diteruskan ke route agar
  * client menerima 502 AI_FAILED — bukan resep mock yang menyesatkan.
  */
-export async function generateRecipeJSON(prompt: string, input: GenerateInput): Promise<ProviderResult> {
+export async function generateRecipeJSON(prompt: string, input: GenerateInput, deadline?: number): Promise<ProviderResult> {
   const provider = (process.env.AI_PROVIDER ?? "").toLowerCase();
   const hasGroq = Boolean(process.env.GROQ_API_KEY);
   const hasGemini = Boolean(process.env.GEMINI_API_KEY);
 
-  if (provider === "mock" || (!hasGroq && !hasGemini)) {
+  if (provider === "mock") {
+    return { raw: JSON.stringify(mockRecipe(input)), model: "mock" };
+  }
+  if (!hasGroq && !hasGemini) {
+    // Di produksi, key yang hilang harus gagal terang-terangan — bukan
+    // menyajikan resep mock sambil tetap memotong kuota user.
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("Provider AI belum dikonfigurasi (GROQ_API_KEY/GEMINI_API_KEY kosong).");
+    }
     return { raw: JSON.stringify(mockRecipe(input)), model: "mock" };
   }
 
   if (provider === "gemini") {
     if (!hasGemini) throw new Error("GEMINI_API_KEY belum diatur");
-    return await callGemini(prompt);
+    return await callGemini(prompt, deadline);
   }
 
   if (hasGroq) {
     try {
-      return await callGroq(prompt);
+      return await callGroq(prompt, deadline);
     } catch (groqError) {
       console.error("[ai/provider] Groq gagal:", groqError);
       if (hasGemini) {
         try {
-          return await callGemini(prompt);
+          return await callGemini(prompt, deadline);
         } catch (geminiError) {
           console.error("[ai/provider] Groq & Gemini keduanya gagal:", geminiError);
           throw new Error("Groq & Gemini gagal", { cause: geminiError });
@@ -146,7 +158,7 @@ export async function generateRecipeJSON(prompt: string, input: GenerateInput): 
   }
 
   if (hasGemini) {
-    return await callGemini(prompt);
+    return await callGemini(prompt, deadline);
   }
 
   throw new Error("Tidak ada provider AI yang dikonfigurasi.");

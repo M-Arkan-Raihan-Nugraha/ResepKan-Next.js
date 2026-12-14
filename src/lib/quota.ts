@@ -13,7 +13,7 @@ export type GuestQuotaResult =
 
 export function isUnlimitedQuotaUser(email?: string | null): boolean {
   if (!email) return false;
-  const raw = process.env.UNLIMITED_QUOTA_EMAILS ?? "admin@example.com";
+  const raw = process.env.UNLIMITED_QUOTA_EMAILS ?? "";
   const allowed = new Set(
     raw
       .split(",")
@@ -129,4 +129,31 @@ export async function recordGuestGeneration(input: {
       .returning({ id: guestGenerations.id });
     return row?.id ?? null;
   });
+}
+
+/** Batas global generate per hari (kill switch biaya AI). 0 = nonaktif. */
+export function globalDailyCap(): number {
+  const value = Number(process.env.AI_GLOBAL_DAILY_CAP ?? 90);
+  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : 90;
+}
+
+/**
+ * Perkiraan total generate hari ini (Asia/Jakarta) dari data yang sudah ada:
+ * jumlah kuota user login yang terpakai hari ini + generate tamu hari ini.
+ * Tanpa tabel baru; race antar-request paralel bisa melampaui cap sedikit,
+ * tetapi cukup sebagai rem biaya. Akun unlimited tidak tercatat di sini.
+ */
+export async function checkGlobalDailyCap(): Promise<{ allowed: boolean; used: number; cap: number }> {
+  const cap = globalDailyCap();
+  if (cap === 0 || !hasDatabase) return { allowed: true, used: 0, cap };
+  const result = await db.execute(sql`
+    select
+      coalesce((select sum(daily_ai_count) from public.profiles
+        where last_ai_reset_at = (now() at time zone 'Asia/Jakarta')::date), 0)::int as user_used,
+      (select count(*) from public.guest_generations
+        where created_at >= ((now() at time zone 'Asia/Jakarta')::date)::timestamp at time zone 'Asia/Jakarta')::int as guest_used
+  `);
+  const rows = (result as unknown as { rows: Array<{ user_used: number; guest_used: number }> }).rows;
+  const used = Number(rows[0]?.user_used ?? 0) + Number(rows[0]?.guest_used ?? 0);
+  return { allowed: used < cap, used, cap };
 }

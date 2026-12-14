@@ -14,13 +14,14 @@ import { validateRecipePayload } from "@/lib/ai/schema";
 import type { RecipeAI } from "@/lib/ai/types";
 import { getDeviceId, getViewer } from "@/lib/session";
 import { rateLimit } from "@/lib/rate-limit";
+import { verifyGenerationToken } from "@/lib/generation-token";
 
 export const dynamic = "force-dynamic";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-type SaveBody = { generationId?: unknown; recipe?: unknown };
+type SaveBody = { generationId?: unknown; generationToken?: unknown };
 
 class SaveError extends Error {
   constructor(
@@ -87,7 +88,12 @@ export async function POST(request: Request): Promise<Response> {
 
     const body = await readJson<SaveBody>(request);
     const generationId = typeof body?.generationId === "string" ? body.generationId : "";
-    const recipeInput = body?.recipe;
+    // Hanya resep yang ditandatangani server saat generate yang boleh
+    // disimpan; payload resep mentah dari client ditolak agar kuota
+    // generate tidak bisa dilewati.
+    const tokenPayload = generationId
+      ? null
+      : verifyGenerationToken(body?.generationToken, viewer.id);
 
     if (generationId && !UUID_PATTERN.test(generationId)) {
       return Response.json(
@@ -95,9 +101,14 @@ export async function POST(request: Request): Promise<Response> {
         { status: 400 },
       );
     }
-    if (!generationId && !recipeInput) {
+    if (!generationId && !tokenPayload) {
       return Response.json(
-        { error: { code: "INVALID_BODY", message: "Kirim generationId atau recipe." } },
+        {
+          error: {
+            code: "INVALID_GENERATION",
+            message: "Hasil generate tidak valid atau sudah kedaluwarsa. Generate ulang resepnya.",
+          },
+        },
         { status: 400 },
       );
     }
@@ -118,7 +129,7 @@ export async function POST(request: Request): Promise<Response> {
 
     const created = await db.transaction(async (tx) => {
       let generation: GuestGenerationRow | null = null;
-      let payload: unknown = recipeInput;
+      let payload: unknown = tokenPayload?.recipe;
 
       if (generationId) {
         // Kunci row supaya dua request paralel tidak bisa mengklaim generation yang sama.
@@ -164,10 +175,18 @@ export async function POST(request: Request): Promise<Response> {
         throw new SaveError(422, "INVALID_AI_OUTPUT", "Bahan AI tidak cocok dengan katalog.");
       }
 
+      const slug = `${slugify(data.title)}-${(generation?.id ?? tokenPayload?.jti ?? randomUUID()).slice(0, 8)}`;
+      const [existingRecipe] = await tx
+        .select({ id: recipes.id, slug: recipes.slug })
+        .from(recipes)
+        .where(and(eq(recipes.slug, slug), eq(recipes.userId, viewer.id)))
+        .limit(1);
+      if (existingRecipe) return existingRecipe;
+
       const [recipe] = await tx
         .insert(recipes)
         .values({
-          slug: `${slugify(data.title)}-${generation?.id.slice(0, 8) ?? randomUUID().slice(0, 8)}`,
+          slug,
           title: data.title,
           description: data.summary,
           region: "Nusantara",
@@ -184,6 +203,7 @@ export async function POST(request: Request): Promise<Response> {
           isPublished: false,
           userId: viewer.id,
           aiPayload: data,
+          model: tokenPayload?.model ?? null,
         })
         .returning({ id: recipes.id, slug: recipes.slug });
 

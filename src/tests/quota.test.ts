@@ -68,3 +68,30 @@ describe("refundUserQuota — no-database mode", () => {
     await expect(refundUserQuota("user-uuid-123")).resolves.toBeUndefined();
   });
 });
+
+describe("isUnlimitedQuotaUser", () => {
+  it("tidak ada email unlimited bila env kosong (tanpa default admin@example.com)", async () => {
+    const previous = process.env.UNLIMITED_QUOTA_EMAILS;
+    delete process.env.UNLIMITED_QUOTA_EMAILS;
+    try {
+      const { isUnlimitedQuotaUser } = await import("@/lib/quota");
+      expect(isUnlimitedQuotaUser("admin@example.com")).toBe(false);
+      expect(isUnlimitedQuotaUser(null)).toBe(false);
+    } finally {
+      if (previous !== undefined) process.env.UNLIMITED_QUOTA_EMAILS = previous;
+    }
+  });
+
+  it("hanya email yang terdaftar di env yang unlimited", async () => {
+    const previous = process.env.UNLIMITED_QUOTA_EMAILS;
+    process.env.UNLIMITED_QUOTA_EMAILS = "kan@example.com, lain@example.com";
+    try {
+      const { isUnlimitedQuotaUser } = await import("@/lib/quota");
+      expect(isUnlimitedQuotaUser("Kan@Example.com")).toBe(true);
+      expect(isUnlimitedQuotaUser("admin@example.com")).toBe(false);
+    } finally {
+      if (previous === undefined) delete process.env.UNLIMITED_QUOTA_EMAILS;
+      else process.env.UNLIMITED_QUOTA_EMAILS = previous;
+    }
+  });
+});

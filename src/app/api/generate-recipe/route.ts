@@ -9,6 +9,7 @@ import { RECIPE_CATEGORIES, validateRecipePayload } from "@/lib/ai/schema";
 import type { GenerateInput, GeneratePreferences } from "@/lib/ai/types";
 import { REGIONS } from "@/lib/constants";
 import {
+  checkGlobalDailyCap,
   checkGuestQuota,
   consumeUserQuota,
   isUnlimitedQuotaUser,
@@ -17,6 +18,8 @@ import {
   refundUserQuota,
 } from "@/lib/quota";
 import { getViewer } from "@/lib/session";
+import { rateLimit } from "@/lib/rate-limit";
+import { signGenerationToken } from "@/lib/generation-token";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -129,6 +132,28 @@ export async function POST(request: Request): Promise<Response> {
 
   const viewer = await getViewer();
   const ipHash = hashIp(request);
+
+  // Rate limit endpoint termahal: 10/menit per user/perangkat dan per IP.
+  for (const key of [`generate:${viewer.id}`, `generate-ip:${ipHash}`]) {
+    const rl = rateLimit(key, { limit: 10, windowMs: 60_000 });
+    if (!rl.allowed) {
+      return apiError("RATE_LIMITED", 429, "Terlalu banyak permintaan. Coba lagi nanti.", {
+        resetAt: new Date(rl.resetAt).toISOString(),
+      });
+    }
+  }
+
+  // Rem biaya global: berhenti sebelum kuota user terpotong.
+  const globalCap = await checkGlobalDailyCap();
+  if (!globalCap.allowed) {
+    return apiError(
+      "GLOBAL_CAP_EXCEEDED",
+      429,
+      "Kuota generate hari ini sudah penuh. Coba lagi besok, atau jelajahi katalog resep.",
+      { remaining: 0, resetAt: nextResetAt() },
+    );
+  }
+
   let remaining = 0;
   let quotaConsumed = false;
 
@@ -168,6 +193,10 @@ export async function POST(request: Request): Promise<Response> {
     preferences,
   };
 
+  // Anggaran waktu total di bawah maxDuration (60 dtk) agar refund kuota
+  // selalu sempat jalan; retry/fallback berbagi anggaran yang sama.
+  const deadline = Date.now() + 50_000;
+
   try {
     let retryHint: string | undefined;
     let finalModel = "";
@@ -175,7 +204,7 @@ export async function POST(request: Request): Promise<Response> {
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const prompt = buildRecipePrompt(input, retryHint);
-      const { raw, model } = await generateRecipeJSON(prompt, input);
+      const { raw, model } = await generateRecipeJSON(prompt, input, deadline);
       finalModel = model;
 
       let parsed: unknown;
@@ -196,6 +225,7 @@ export async function POST(request: Request): Promise<Response> {
       }
       retryHint = validation.error;
       validData = validation;
+      if (deadline - Date.now() < 5_000) break;
     }
 
     if (!validData || !validData.ok) {
@@ -228,6 +258,7 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({
       recipe: validation.data,
       generationId: null,
+      generationToken: signGenerationToken(validation.data, model, viewer.id),
       remaining,
       loginRequiredForNext: false,
       model,

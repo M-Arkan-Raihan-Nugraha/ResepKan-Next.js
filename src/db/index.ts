@@ -17,7 +17,11 @@ export const pool =
   globalForDb.__arenaNextJsPostgresqlPool ??
   new Pool({
     connectionString: databaseUrl ?? "postgresql://demo:demo@127.0.0.1:1/demo",
-    connectionTimeoutMillis: 1500,
+    // Supabase pooler yang baru bangun bisa butuh >1,5 detik; beri ruang
+    // agar cold start tidak langsung dianggap database mati.
+    connectionTimeoutMillis: 5000,
+    idleTimeoutMillis: 10000,
+    max: 5,
     ssl: databaseUrl && !databaseUrl.includes("sslmode=disable") ? { rejectUnauthorized: false } : undefined,
   });
 

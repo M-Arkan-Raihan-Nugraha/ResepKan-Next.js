@@ -25,6 +25,7 @@ const PENDING_KEY = "resepkan.pendingSave";
 type GenerationResult = {
   recipe: RecipeAI;
   generationId: string | null;
+  generationToken?: string | null;
   remaining: number;
   loginRequiredForNext: boolean;
   model?: string;
@@ -95,11 +96,12 @@ export function GenerateClient({
     const timer = window.setTimeout(() => {
       if (cancelled) return;
       try {
-        const pending = JSON.parse(raw) as { recipe?: RecipeAI; generationId?: string | null };
+        const pending = JSON.parse(raw) as { recipe?: RecipeAI; generationId?: string | null; generationToken?: string | null };
         if (!pending.recipe) return;
         setResult({
           recipe: pending.recipe,
           generationId: pending.generationId ?? null,
+          generationToken: pending.generationToken ?? null,
           remaining: 0,
           loginRequiredForNext: false,
           model: "pending",
@@ -177,7 +179,7 @@ export function GenerateClient({
     if (result) {
       sessionStorage.setItem(
         PENDING_KEY,
-        JSON.stringify({ recipe: result.recipe, generationId: result.generationId }),
+        JSON.stringify({ recipe: result.recipe, generationId: result.generationId, generationToken: result.generationToken ?? null }),
       );
     }
     router.push("/login?next=/generate");
@@ -229,6 +231,7 @@ export function GenerateClient({
       setResult({
         recipe: json.recipe,
         generationId: json.generationId ?? null,
+        generationToken: json.generationToken ?? null,
         remaining: json.remaining ?? 0,
         loginRequiredForNext: Boolean(json.loginRequiredForNext),
         model: json.model,
@@ -246,7 +249,7 @@ export function GenerateClient({
     if (!isAuthenticated) {
       sessionStorage.setItem(
         PENDING_KEY,
-        JSON.stringify({ recipe: result.recipe, generationId: result.generationId }),
+        JSON.stringify({ recipe: result.recipe, generationId: result.generationId, generationToken: result.generationToken ?? null }),
       );
       router.push("/login?next=/generate");
       return;
@@ -255,7 +258,7 @@ export function GenerateClient({
     setSaving(true);
     setError(null);
     try {
-      const body = result.generationId ? { generationId: result.generationId } : { recipe: result.recipe };
+      const body = result.generationId ? { generationId: result.generationId } : { generationToken: result.generationToken ?? null };
       const response = await fetch("/api/recipes/save", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -266,7 +269,7 @@ export function GenerateClient({
         if (json?.error?.code === "UNAUTHORIZED") {
           sessionStorage.setItem(
             PENDING_KEY,
-            JSON.stringify({ recipe: result.recipe, generationId: result.generationId }),
+            JSON.stringify({ recipe: result.recipe, generationId: result.generationId, generationToken: result.generationToken ?? null }),
           );
           router.push("/login?next=/generate");
         } else {
