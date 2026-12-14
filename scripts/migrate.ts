@@ -364,6 +364,37 @@ begin
 end
 $do$`,
   },
+  {
+    label: "recipes invariant constraints",
+    sql: `
+-- Resep AI tidak boleh publik/terbit; perbaiki baris lama sebelum constraint.
+update public.recipes
+set is_public = false, is_published = false
+where source_type = 'ai_saved' and (is_public = true or is_published = true);
+
+do $do$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'recipes_source_owner_check') then
+    alter table public.recipes add constraint recipes_source_owner_check check (
+      (source_type = 'dataset' and user_id is null)
+      or (source_type = 'ai_saved' and user_id is not null and is_public = false and is_published = false)
+    ) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'recipes_calories_check') then
+    alter table public.recipes add constraint recipes_calories_check
+      check (calories is null or calories >= 0) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'recipes_tokens_check') then
+    alter table public.recipes add constraint recipes_tokens_check
+      check ((tokens_in is null or tokens_in >= 0) and (tokens_out is null or tokens_out >= 0)) not valid;
+  end if;
+end
+$do$;
+
+create index if not exists recipes_public_published_idx
+  on public.recipes (is_public, is_published, category);
+`,
+  },
 ];
 
 async function main(): Promise<void> {

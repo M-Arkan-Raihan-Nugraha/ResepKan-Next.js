@@ -3,6 +3,7 @@ import { getFavoriteIds, setFavorite } from "@/lib/data/store";
 import { getViewer } from "@/lib/session";
 import { cleanString, jsonError, jsonOk, readJson } from "@/lib/api";
 import { rateLimit } from "@/lib/rate-limit";
+import { logError } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -12,9 +13,9 @@ export async function GET() {
   try {
     const viewer = await getViewer();
     const ids = await getFavoriteIds(viewer.id);
-    return jsonOk({ count: ids.length, data: ids, viewer: { id: viewer.id, provider: viewer.provider } });
+    return jsonOk({ count: ids.length, data: ids });
   } catch (error) {
-    console.error("[api/favorites:GET]", error);
+    await logError("api/favorites:GET", error);
     return jsonError("Gagal memuat favorit.", 500);
   }
 }
@@ -34,9 +35,10 @@ export async function POST(request: NextRequest) {
     if (!UUID.test(recipeId)) return jsonError("recipeId tidak valid.", 422);
 
     const favorite = await setFavorite(viewer.id, recipeId, payload?.favorite !== false);
-    return jsonOk({ favorite, viewer: { id: viewer.id, provider: viewer.provider } });
+    if (favorite === null) return jsonError("Resep tidak ditemukan.", 404);
+    return jsonOk({ favorite });
   } catch (error) {
-    console.error("[api/favorites:POST]", error);
+    await logError("api/favorites:POST", error);
     return jsonError("Gagal memperbarui favorit.", 500);
   }
 }

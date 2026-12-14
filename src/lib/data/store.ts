@@ -11,6 +11,8 @@ import { and, asc, count, desc, eq, ilike, inArray, lte, ne, or, sql } from "dri
 import { seedIngredients, seedRecipes } from "./seed-data";
 import { REGION_ALIASES } from "../constants";
 import { canonicalIngredient, matchTone, rankRecipeMatches } from "../matching";
+import { logError } from "../logger";
+import { unstable_cache } from "next/cache";
 import type {
   IngredientOption,
   RecipeDetail,
@@ -112,7 +114,7 @@ export function ensureSeeded(): Promise<void> {
           await runSeed();
         } catch {
           seedPromise = null;
-          console.error("[store] Database tidak bisa diakses:", firstError);
+          await logError("store/database", firstError);
           throw firstError;
         }
       }
@@ -232,11 +234,15 @@ function matchesDemoFilters(recipe: (typeof seedRecipes)[number], filters: Recip
   );
 }
 
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
 function recipeConditions(filters: RecipeFilters) {
   const conditions = [eq(recipes.isPublished, true), eq(recipes.isPublic, true)];
 
   if (filters.q) {
-    const term = `%${filters.q.trim()}%`;
+    const term = `%${escapeLike(filters.q.trim().slice(0, 80))}%`;
     const search = or(
       ilike(recipes.title, term),
       ilike(recipes.description, term),
@@ -283,7 +289,7 @@ function recipeConditions(filters: RecipeFilters) {
   return conditions;
 }
 
-export async function listRecipes(filters: RecipeFilters = {}): Promise<RecipeSummary[]> {
+async function fetchListRecipes(filters: RecipeFilters = {}): Promise<RecipeSummary[]> {
   const limit = Math.min(Math.max(filters.limit ?? 36, 1), MAX_LIMIT);
   const offset = Math.max(filters.offset ?? 0, 0);
 
@@ -294,7 +300,7 @@ export async function listRecipes(filters: RecipeFilters = {}): Promise<RecipeSu
       .map(demoSummary);
   }
   await ensureSeeded();
-  if (!hasDatabase) return listRecipes(filters);
+  if (!hasDatabase) return fetchListRecipes(filters);
 
   const rows = await db
     .select({ recipe: recipes, ingredientCount: ingredientCountExpr })
@@ -307,12 +313,12 @@ export async function listRecipes(filters: RecipeFilters = {}): Promise<RecipeSu
   return rows.map((row) => toSummary(row.recipe, Number(row.ingredientCount)));
 }
 
-export async function countRecipes(filters: RecipeFilters = {}): Promise<number> {
+async function fetchCountRecipes(filters: RecipeFilters = {}): Promise<number> {
   if (!hasDatabase) {
     return seedRecipes.filter((recipe) => matchesDemoFilters(recipe, filters)).length;
   }
   await ensureSeeded();
-  if (!hasDatabase) return countRecipes(filters);
+  if (!hasDatabase) return fetchCountRecipes(filters);
 
   const [row] = await db
     .select({ value: count() })
@@ -601,7 +607,7 @@ export async function getRelatedRecipes(
   return rows.map((row) => toSummary(row.recipe, Number(row.ingredientCount)));
 }
 
-export async function getRecipeStats(): Promise<{
+async function fetchRecipeStats(): Promise<{
   recipeCount: number;
   ingredientCount: number;
   regionCount: number;
@@ -609,7 +615,7 @@ export async function getRecipeStats(): Promise<{
 }> {
   if (!hasDatabase) return { recipeCount: seedRecipes.length, ingredientCount: seedIngredients.length, regionCount: new Set(seedRecipes.map((item) => item.region)).size, totalMinutes: seedRecipes.reduce((total, item) => total + item.prepMinutes + item.cookMinutes, 0) };
   await ensureSeeded();
-  if (!hasDatabase) return getRecipeStats();
+  if (!hasDatabase) return fetchRecipeStats();
   const publicFilter = and(eq(recipes.isPublished, true), eq(recipes.isPublic, true));
   const [[recipesRow], [ingredientRow], [regionRow]] = await Promise.all([
     db.select({ value: count() }).from(recipes).where(publicFilter),
@@ -658,13 +664,13 @@ export async function getIngredientCatalog(): Promise<IngredientOption[]> {
  * Bahan yang paling sering dipakai di katalog. Dipakai sebagai daftar awal di
  * halaman pencocokan supaya payload tetap kecil (dulu 25 ribu bahan dikirim ke browser).
  */
-export async function getPopularIngredients(limit = 240): Promise<IngredientOption[]> {
+async function fetchPopularIngredients(limit = 240): Promise<IngredientOption[]> {
   const capped = Math.min(Math.max(limit, 1), 500);
   if (!hasDatabase) {
     return seedIngredients.filter((item) => item.category !== "Lainnya").slice(0, capped);
   }
   await ensureSeeded();
-  if (!hasDatabase) return getPopularIngredients(limit);
+  if (!hasDatabase) return fetchPopularIngredients(limit);
 
   const usage = count(recipeIngredients.id);
   const rows = await db
@@ -679,7 +685,7 @@ export async function getPopularIngredients(limit = 240): Promise<IngredientOpti
 }
 
 /** Pencarian bahan di server (dipakai /api/ingredients?q=...). */
-export async function searchIngredients(term: string, limit = 12): Promise<IngredientOption[]> {
+async function fetchSearchIngredients(term: string, limit = 12): Promise<IngredientOption[]> {
   const query = term.trim().toLowerCase();
   if (!query) return [];
   const capped = Math.min(Math.max(limit, 1), 50);
@@ -690,21 +696,21 @@ export async function searchIngredients(term: string, limit = 12): Promise<Ingre
       .slice(0, capped);
   }
   await ensureSeeded();
-  if (!hasDatabase) return searchIngredients(term, limit);
+  if (!hasDatabase) return fetchSearchIngredients(term, limit);
 
   const usage = count(recipeIngredients.id);
   const rows = await db
     .select({ ingredient: ingredients, usage })
     .from(ingredients)
     .leftJoin(recipeIngredients, eq(recipeIngredients.ingredientId, ingredients.id))
-    .where(ilike(ingredients.name, `%${query}%`))
+    .where(ilike(ingredients.name, `%${escapeLike(query.slice(0, 80))}%`))
     .groupBy(ingredients.id)
     .orderBy(desc(usage), asc(ingredients.name))
     .limit(capped);
   return rows.map((row) => toIngredientOption(row.ingredient));
 }
 
-export async function getCategoryCounts(): Promise<Record<string, number>> {
+async function fetchCategoryCounts(): Promise<Record<string, number>> {
   if (!hasDatabase) {
     return seedRecipes.reduce<Record<string, number>>((acc, recipe) => {
       acc[recipe.category] = (acc[recipe.category] ?? 0) + 1;
@@ -712,7 +718,7 @@ export async function getCategoryCounts(): Promise<Record<string, number>> {
     }, {});
   }
   await ensureSeeded();
-  if (!hasDatabase) return getCategoryCounts();
+  if (!hasDatabase) return fetchCategoryCounts();
   const rows = await db
     .select({ category: recipes.category, value: count() })
     .from(recipes)
@@ -733,7 +739,7 @@ const FEATURED_KEYWORDS = [
 ];
 
 /** Pilihan editor: satu resep per hidangan ikonik, bukan 60 resep alfabetis pertama. */
-export async function getFeaturedRecipes(limit = 4): Promise<RecipeSummary[]> {
+async function fetchFeaturedRecipes(limit = 4): Promise<RecipeSummary[]> {
   if (!hasDatabase) {
     const picked: RecipeSummary[] = [];
     for (const keyword of FEATURED_KEYWORDS) {
@@ -748,7 +754,7 @@ export async function getFeaturedRecipes(limit = 4): Promise<RecipeSummary[]> {
     return picked;
   }
   await ensureSeeded();
-  if (!hasDatabase) return getFeaturedRecipes(limit);
+  if (!hasDatabase) return fetchFeaturedRecipes(limit);
 
   const results = await Promise.all(
     FEATURED_KEYWORDS.map(async (keyword) => {
@@ -811,7 +817,7 @@ export async function setFavorite(
   userId: string,
   recipeId: string,
   isFavorite: boolean,
-): Promise<boolean> {
+): Promise<boolean | null> {
   if (!hasDatabase) {
     const ids = demoFavorites.get(userId) ?? new Set<string>();
     if (isFavorite) ids.add(recipeId); else ids.delete(recipeId);
@@ -821,6 +827,22 @@ export async function setFavorite(
   await ensureSeeded();
   if (!hasDatabase) return setFavorite(userId, recipeId, isFavorite);
   if (isFavorite) {
+    // Hanya resep publik atau milik sendiri yang boleh difavoritkan;
+    // UUID acak / resep privat orang lain ditolak (null -> 404).
+    const [recipe] = await db
+      .select({ id: recipes.id })
+      .from(recipes)
+      .where(
+        and(
+          eq(recipes.id, recipeId),
+          or(
+            and(eq(recipes.isPublished, true), eq(recipes.isPublic, true)),
+            eq(recipes.userId, userId),
+          ),
+        ),
+      )
+      .limit(1);
+    if (!recipe) return null;
     await db.insert(favorites).values({ userId, recipeId }).onConflictDoNothing();
     return true;
   }
@@ -873,3 +895,37 @@ export async function migrateFavorites(
   await db.delete(favorites).where(eq(favorites.userId, deviceId));
   return deviceRows.length;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Cache katalog publik (5 menit)                                             */
+/* Katalog dataset jarang berubah; halaman tetap dinamis untuk sesi user,     */
+/* tetapi query katalognya tidak lagi menghantam database setiap kunjungan.   */
+/* -------------------------------------------------------------------------- */
+
+const CATALOG_CACHE = { revalidate: 300, tags: ["catalog"] };
+
+export const listRecipes = unstable_cache(fetchListRecipes, ["list-recipes"], CATALOG_CACHE);
+export const countRecipes = unstable_cache(fetchCountRecipes, ["count-recipes"], CATALOG_CACHE);
+export const getRecipeStats = unstable_cache(fetchRecipeStats, ["recipe-stats"], CATALOG_CACHE);
+export const getCategoryCounts = unstable_cache(fetchCategoryCounts, ["category-counts"], CATALOG_CACHE);
+export const getFeaturedRecipes = unstable_cache(fetchFeaturedRecipes, ["featured-recipes"], CATALOG_CACHE);
+export const getPopularIngredients = unstable_cache(fetchPopularIngredients, ["popular-ingredients"], CATALOG_CACHE);
+export const searchIngredients = unstable_cache(fetchSearchIngredients, ["search-ingredients"], CATALOG_CACHE);
+
+/** Slug resep publik untuk sitemap (di-cache 1 jam). */
+export const listPublicRecipeSlugs = unstable_cache(
+  async (limit = 5000): Promise<Array<{ slug: string; createdAt: Date }>> => {
+    if (!hasDatabase) {
+      return seedRecipes.slice(0, limit).map((recipe) => ({ slug: recipe.slug, createdAt: new Date() }));
+    }
+    await ensureSeeded();
+    return db
+      .select({ slug: recipes.slug, createdAt: recipes.createdAt })
+      .from(recipes)
+      .where(and(eq(recipes.isPublished, true), eq(recipes.isPublic, true)))
+      .orderBy(asc(recipes.title))
+      .limit(Math.min(Math.max(limit, 1), 10000));
+  },
+  ["public-recipe-slugs"],
+  { revalidate: 3600, tags: ["catalog"] },
+);

@@ -15,6 +15,7 @@ import type { RecipeAI } from "@/lib/ai/types";
 import { getDeviceId, getViewer } from "@/lib/session";
 import { rateLimit } from "@/lib/rate-limit";
 import { verifyGenerationToken } from "@/lib/generation-token";
+import { logError } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -53,7 +54,7 @@ function errorResponse(error: unknown): Response {
       { status: error.status },
     );
   }
-  console.error("[api/recipes/save]", error);
+  void logError("api/recipes/save", error);
   return Response.json(
     { error: { code: "SAVE_FAILED", message: "Gagal menyimpan resep. Coba lagi." } },
     { status: 500 },

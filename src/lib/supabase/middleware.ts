@@ -12,6 +12,10 @@ export async function updateSupabaseSession(
 ): Promise<NextResponse> {
   const config = getSupabaseConfig();
   if (!config) return response;
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-") && cookie.name.includes("auth-token"));
+  if (!hasAuthCookie) return response;
 
   try {
     const supabase = createServerClient(config.url, config.anonKey, {

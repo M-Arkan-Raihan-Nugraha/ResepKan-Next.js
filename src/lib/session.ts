@@ -35,7 +35,13 @@ export async function getDeviceId(): Promise<string> {
  */
 export const getViewer = cache(async (): Promise<ViewerInfo> => {
   const deviceId = await getDeviceId();
-  const supabase = await getSupabaseServerClient();
+  // Tamu tanpa cookie sesi Supabase tidak perlu network call getUser()
+  // di setiap halaman/API.
+  const cookieStore = await cookies();
+  const hasAuthCookie = cookieStore
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-") && cookie.name.includes("auth-token"));
+  const supabase = hasAuthCookie ? await getSupabaseServerClient() : null;
 
   if (supabase) {
     try {

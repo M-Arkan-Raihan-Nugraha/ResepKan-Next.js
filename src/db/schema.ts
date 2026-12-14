@@ -1,5 +1,6 @@
 import {
   boolean,
+  check,
   date,
   index,
   integer,
@@ -78,6 +79,13 @@ export const recipes = pgTable(
     index("recipes_region_idx").on(table.region),
     index("recipes_user_id_idx").on(table.userId),
     index("recipes_public_idx").on(table.isPublic),
+    index("recipes_public_published_idx").on(table.isPublic, table.isPublished, table.category),
+    check(
+      "recipes_source_owner_check",
+      sql`((${table.sourceType} = 'dataset' and ${table.userId} is null) or (${table.sourceType} = 'ai_saved' and ${table.userId} is not null and ${table.isPublic} = false and ${table.isPublished} = false))`,
+    ),
+    check("recipes_calories_check", sql`${table.calories} is null or ${table.calories} >= 0`),
+    check("recipes_tokens_check", sql`(${table.tokensIn} is null or ${table.tokensIn} >= 0) and (${table.tokensOut} is null or ${table.tokensOut} >= 0)`),
   ],
 );
 

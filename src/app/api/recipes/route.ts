@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import type { RecipeFilters } from "@/lib/types";
 import { countRecipes, listRecipes } from "@/lib/data/store";
 import { jsonError, jsonOk, toNumber } from "@/lib/api";
+import { logError } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -30,9 +31,12 @@ export async function GET(request: NextRequest) {
       countRecipes(filters),
     ]);
 
-    return jsonOk({ count: data.length, total, page, limit, data });
+    return jsonOk(
+      { count: data.length, total, page, limit, data },
+      { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } },
+    );
   } catch (error) {
-    console.error("[api/recipes]", error);
+    await logError("api/recipes", error);
     return jsonError("Gagal memuat resep.", 500);
   }
 }

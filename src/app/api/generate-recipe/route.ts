@@ -20,6 +20,7 @@ import {
 import { getViewer } from "@/lib/session";
 import { rateLimit } from "@/lib/rate-limit";
 import { signGenerationToken } from "@/lib/generation-token";
+import { logError } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -265,7 +266,7 @@ export async function POST(request: Request): Promise<Response> {
     });
   } catch (error) {
     if (quotaConsumed) await refundUserQuota(viewer.id);
-    console.error("[api/generate-recipe]", error);
+    await logError("api/generate-recipe", error);
     return apiError("AI_FAILED", 502, "Gagal menyusun resep. Coba lagi.");
   }
 }

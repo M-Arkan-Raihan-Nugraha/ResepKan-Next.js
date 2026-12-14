@@ -60,13 +60,23 @@ create table if not exists public.recipes (
   tokens_out integer,
   created_at timestamptz not null default now(),
   constraint recipes_slug_unique unique (slug),
-  constraint recipes_source_type_check check (source_type in ('dataset', 'ai_saved'))
+  constraint recipes_source_type_check check (source_type in ('dataset', 'ai_saved')),
+  constraint recipes_source_owner_check check (
+      (source_type = 'dataset' and user_id is null)
+      or (source_type = 'ai_saved' and user_id is not null and is_public = false and is_published = false)
+    ),
+  constraint recipes_calories_check check (calories is null or calories >= 0),
+  constraint recipes_tokens_check check (
+    (tokens_in is null or tokens_in >= 0) and (tokens_out is null or tokens_out >= 0)
+  )
 );
 
 create index if not exists recipes_category_idx on public.recipes (category);
 create index if not exists recipes_region_idx on public.recipes (region);
 create index if not exists recipes_user_id_idx on public.recipes (user_id);
 create index if not exists recipes_public_idx on public.recipes (is_public);
+create index if not exists recipes_public_published_idx
+  on public.recipes (is_public, is_published, category);
 
 -- ---------------------------------------------------------------------------
 -- 3. profiles - kuota & preferensi pengguna
