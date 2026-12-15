@@ -978,10 +978,15 @@ export const getCuratedIngredients = unstable_cache(
       .where(inArray(ingredients.slug, slugs));
     const bySlug = new Map(rows.map((row) => [row.slug, toIngredientOption(row)]));
     return seedIngredients
-      .map((item) => bySlug.get(item.slug))
+      .map((item) => {
+        const row = bySlug.get(item.slug);
+        // Kategori mengikuti daftar kurasi, bukan database katalog:
+        // kategori katalog (mis. "Bumbu", "Lainnya") memecah grup generate.
+        return row ? { ...row, category: item.category } : undefined;
+      })
       .filter((item): item is IngredientOption => Boolean(item));
   },
   // Jumlah bahan di kunci cache: daftar baru langsung tampil setelah deploy.
-  ["curated-ingredients", String(seedIngredients.length)],
+  ["curated-ingredients", String(seedIngredients.length), "kategori-kurasi-v2"],
   { revalidate: 300, tags: ["catalog"] },
 );
